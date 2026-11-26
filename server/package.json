@@ -1,0 +1,9 @@
+{
+  "name": "missoes-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor das Missões: painel dos pais + estado de bloqueio do tablet",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node --test test/*.test.js" },
+  "engines": { "node": ">=18" }
+}

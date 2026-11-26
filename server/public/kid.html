@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Missões</title>
+<style>
+  :root {
+    --bg: #f4f6fb; --card: #ffffff; --ink: #1f2430; --muted: #6b7280; --line: #e6e8ef;
+    --gold: #f5b301; --green: #16a34a; --wait: #f59e0b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: "Nunito", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; overscroll-behavior: none; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 24px 40px; }
+  header { text-align: center; }
+  h1 { font-size: clamp(26px, 4.4vw, 44px); margin: 4px 0 6px; letter-spacing: .5px; font-weight: 900; }
+  .sub { color: var(--muted); font-size: clamp(16px, 2.2vw, 22px); margin: 0 0 14px; }
+  .stars { display: flex; gap: 10px; justify-content: center; font-size: clamp(34px, 6vw, 58px); line-height: 1; min-height: 1em; flex-wrap: wrap; }
+  .star { filter: grayscale(1) opacity(.25); transition: transform .4s, filter .4s; }
+  .star.on { filter: none; animation: pop .5s ease-out; }
+  .count { font-weight: 800; font-size: clamp(18px, 2.6vw, 26px); margin: 12px 0; }
+  .bar { height: 14px; background: #e5e7eb; border-radius: 99px; overflow: hidden; margin: 0 auto 24px; max-width: 900px; }
+  .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f5b301, #f59e0b); border-radius: 99px; transition: width .6s; }
+  .list { display: grid; gap: 16px; grid-template-columns: 1fr; }
+  @media (min-width: 820px) { .list { grid-template-columns: 1fr 1fr; } }
+  .card { display: flex; align-items: center; gap: 18px; background: var(--card); border: 2px solid var(--line);
+    border-radius: 22px; padding: 16px 18px; min-height: 108px; cursor: pointer; transition: transform .12s, border-color .2s, background .2s; }
+  .card:active { transform: scale(.98); }
+  .card.done { border-color: #bbf7d0; background: #f0fdf4; cursor: default; }
+  .card.waiting { border-color: #fde68a; background: #fffbeb; }
+  .icon { width: 76px; height: 76px; border-radius: 18px; display: grid; place-items: center; font-size: 42px; flex: none; }
+  .body { flex: 1; min-width: 0; }
+  .lbl { font-size: 13px; letter-spacing: 1px; color: var(--muted); font-weight: 700; }
+  .title { font-size: clamp(19px, 2.4vw, 24px); font-weight: 800; margin: 2px 0 4px; }
+  .state { font-size: 15px; color: var(--muted); }
+  .check { width: 52px; height: 52px; border-radius: 50%; border: 3px solid #cbd5e1; flex: none; display: grid; place-items: center; font-size: 28px; color: #fff; transition: all .25s; }
+  .done .check { background: var(--green); border-color: var(--green); }
+  .waiting .check { background: var(--wait); border-color: var(--wait); }
+  .empty { text-align: center; color: var(--muted); font-size: 20px; padding: 40px; }
+  .net { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: #111827; color: #fff;
+    padding: 8px 16px; border-radius: 99px; font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .net.show { opacity: .85; }
+
+  /* Tela de "liberado" (só aparece no navegador; no tablet o app mostra os aplicativos) */
+  .free { position: fixed; inset: 0; display: none; place-items: center; text-align: center;
+    background: radial-gradient(circle at 50% 30%, #fff7d6, #ffe08a 60%, #ffcf4d); padding: 24px; }
+  .free.show { display: grid; }
+  .free h2 { font-size: clamp(34px, 7vw, 72px); margin: 10px 0; font-weight: 900; }
+  .free p { font-size: clamp(18px, 2.6vw, 26px); margin: 0; }
+  .big { font-size: clamp(80px, 16vw, 160px); animation: bounce 1.4s infinite; }
+
+  /* Modal de confirmação */
+  .modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: none; place-items: center; padding: 20px; }
+  .modal.show { display: grid; }
+  .sheet { background: #fff; border-radius: 28px; padding: 28px; width: min(520px, 100%); text-align: center; animation: pop .25s; }
+  .sheet .e { font-size: 72px; }
+  .sheet h3 { font-size: 26px; margin: 8px 0 22px; }
+  .btns { display: flex; gap: 12px; }
+  .btns button { flex: 1; font: inherit; font-size: 22px; font-weight: 800; padding: 18px; border-radius: 18px; border: 0; cursor: pointer; }
+  .yes { background: var(--green); color: #fff; }
+  .no { background: #eef0f5; color: var(--ink); }
+
+  .confetti { position: fixed; top: -20px; font-size: 28px; pointer-events: none; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
+  @keyframes pop { 0% { transform: scale(.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+  @keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="h1">🎮 MISSÕES</h1>
+    <p class="sub" id="sub">Carregando…</p>
+    <div class="stars" id="stars"></div>
+    <div class="count" id="count"></div>
+    <div class="bar"><i id="bar"></i></div>
+  </header>
+  <div class="list" id="list"></div>
+</div>
+
+<div class="free" id="free">
+  <div>
+    <div class="big">🏆</div>
+    <h2>Tablet liberado!</h2>
+    <p id="freeMsg">Você completou todas as missões. Parabéns!</p>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <div class="e" id="mEmoji">⭐</div>
+    <h3 id="mTitle">Você terminou essa missão?</h3>
+    <div class="btns">
+      <button class="no" id="mNo">Ainda não</button>
+      <button class="yes" id="mYes">Sim! ✅</button>
+    </div>
+  </div>
+</div>
+
+<div class="net" id="net">Sem conexão… tentando de novo</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const KEY = params.get('key') || localStorage.getItem('deviceKey') || '';
+  if (params.get('key')) { try { localStorage.setItem('deviceKey', KEY); } catch {} }
+  const H = { 'x-device-key': KEY };
+  const bridge = window.Android; // presente quando roda dentro do app do tablet
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let prevDone = -1;
+  let pending = null;
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  function render(s) {
+    const first = state === null;
+    state = s;
+    const name = (s.childName || '').toUpperCase();
+    $('h1').textContent = `🎮 MISSÕES DO ${name}`;
+    document.title = `Missões do ${s.childName}`;
+    $('sub').textContent = s.total
+      ? `Complete as ${s.total} missões para desbloquear o tablet!`
+      : 'Nenhuma missão para hoje!';
+    $('stars').innerHTML = s.tasks.map((t) => `<span class="star ${t.status === 'done' ? 'on' : ''}">⭐</span>`).join('');
+    $('count').textContent = s.total ? `${s.done}/${s.total} estrelas conquistadas` : '';
+    $('bar').style.width = s.total ? `${(100 * s.done) / s.total}%` : '100%';
+
+    $('list').innerHTML = s.tasks.length ? s.tasks.map((t, i) => {
+      const st = t.status === 'done' ? '⭐ Estrela conquistada!'
+        : t.status === 'waiting' ? '⏳ Esperando o papai/mamãe conferir'
+        : '+1 estrela';
+      const mark = t.status === 'done' ? '✓' : t.status === 'waiting' ? '⏳' : '';
+      return `<div class="card ${t.status}" data-id="${esc(t.id)}">
+        <div class="icon" style="background:${esc(t.color)}">${esc(t.emoji)}</div>
+        <div class="body"><div class="lbl">MISSÃO ${i + 1}</div><div class="title">${esc(t.title)}</div><div class="state">${st}</div></div>
+        <div class="check">${mark}</div></div>`;
+    }).join('') : '<div class="empty">Aproveite o dia! 🎉</div>';
+
+    if (!first && s.done > prevDone && prevDone >= 0) confetti(s.done === s.total ? 60 : 18);
+    prevDone = s.done;
+
+    $('free').classList.toggle('show', !s.locked && !bridge);
+    $('freeMsg').textContent = s.override === 'unlocked' && s.done < s.total
+      ? 'O papai/mamãe liberou o tablet. Divirta-se!'
+      : 'Você completou todas as missões. Parabéns!';
+
+    if (bridge && bridge.onState) bridge.onState(JSON.stringify({ locked: s.locked, done: s.done, total: s.total, day: s.day, resetHour: s.resetHour }));
+  }
+
+  function confetti(n) {
+    const items = ['⭐', '🎉', '✨', '🌟', '🎈'];
+    for (let i = 0; i < n; i++) {
+      const el = document.createElement('div');
+      el.className = 'confetti';
+      el.textContent = items[i % items.length];
+      el.style.left = Math.random() * 100 + 'vw';
+      el.style.animationDuration = 1.6 + Math.random() * 1.8 + 's';
+      el.style.animationDelay = Math.random() * 0.4 + 's';
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+  }
+
+  $('list').addEventListener('click', (e) => {
+    const card = e.target.closest('.card');
+    if (!card || !state) return;
+    const t = state.tasks.find((x) => x.id === card.dataset.id);
+    if (!t) return;
+    if (t.status === 'done') return;
+    pending = t;
+    $('mEmoji').textContent = t.emoji;
+    if (t.status === 'waiting') {
+      $('mTitle').textContent = 'Quer desmarcar essa missão?';
+      $('mYes').textContent = 'Desmarcar';
+    } else {
+      $('mTitle').textContent = `Você terminou: ${t.title}?`;
+      $('mYes').textContent = 'Sim! ✅';
+    }
+    $('modal').classList.add('show');
+  });
+  $('mNo').onclick = () => { $('modal').classList.remove('show'); pending = null; };
+  $('mYes').onclick = async () => {
+    $('modal').classList.remove('show');
+    if (!pending) return;
+    const action = pending.status === 'waiting' ? 'undo' : 'done';
+    const id = pending.id;
+    pending = null;
+    try {
+      const r = await fetch(`/api/tasks/${encodeURIComponent(id)}/${action}`, { method: 'POST', headers: H });
+      if (r.ok) render(await r.json());
+    } catch { showNet(true); }
+  };
+
+  function showNet(on) { $('net').classList.toggle('show', on); }
+
+  // Tempo real via SSE, com polling de reserva.
+  let es;
+  function connect() {
+    try { es && es.close(); } catch {}
+    es = new EventSource(`/api/events?key=${encodeURIComponent(KEY)}`);
+    es.addEventListener('state', (ev) => { showNet(false); render(JSON.parse(ev.data)); });
+    es.onerror = () => showNet(true);
+  }
+  async function poll() {
+    try {
+      const r = await fetch('/api/state', { headers: H });
+      if (r.status === 401) { $('sub').textContent = 'Chave do aparelho inválida. Peça ajuda aos pais.'; return; }
+      if (r.ok) { showNet(false); render(await r.json()); }
+    } catch { showNet(true); }
+  }
+  connect();
+  poll();
+  setInterval(poll, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); if (es.readyState === 2) connect(); } });
+
+  // Chamado pelo app Android ao voltar para a frente.
+  window.refreshState = () => { poll(); if (!es || es.readyState === 2) connect(); };
+})();
+</script>
+</body>
+</html>

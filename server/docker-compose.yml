@@ -1,0 +1,14 @@
+services:
+  missoes:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PARENT_PIN: ${PARENT_PIN:?defina PARENT_PIN}
+      DEVICE_KEY: ${DEVICE_KEY:?defina DEVICE_KEY}
+      TZ_APP: America/Sao_Paulo
+    volumes:
+      - missoes-data:/data
+volumes:
+  missoes-data:

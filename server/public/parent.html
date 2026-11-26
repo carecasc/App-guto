@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Missões">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.svg">
+<title>Painel dos Pais</title>
+<style>
+  :root { --bg:#f4f5fa; --card:#fff; --ink:#1c2030; --muted:#6b7280; --line:#e5e7ef; --pri:#4f46e5; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 16px 16px calc(40px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 22px; margin: 6px 0 14px; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 26px 4px 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .grow { flex: 1; min-width: 0; }
+  button, input, select { font: inherit; }
+  button { border: 0; border-radius: 12px; padding: 10px 14px; font-weight: 700; cursor: pointer; background: #eef0f6; color: var(--ink); }
+  button.pri { background: var(--pri); color: #fff; }
+  button.ok { background: var(--ok); color: #fff; }
+  button.bad { background: #fee2e2; color: var(--bad); }
+  button.sel { outline: 3px solid var(--pri); }
+  button:disabled { opacity: .5; }
+  input[type=text], input[type=password], input[type=number], select { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .lockbox { text-align: center; }
+  .big { font-size: 44px; }
+  .status { font-size: 20px; font-weight: 800; margin: 4px 0; }
+  .status.locked { color: var(--bad); } .status.free { color: var(--ok); }
+  .muted { color: var(--muted); font-size: 14px; }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .modes button { padding: 12px 6px; font-size: 14px; }
+  .bar { height: 10px; background: #e5e7eb; border-radius: 99px; overflow: hidden; margin: 10px 0 2px; }
+  .bar i { display: block; height: 100%; background: #f5b301; border-radius: 99px; transition: width .4s; }
+  .task { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .task:first-child { border-top: 0; padding-top: 0; }
+  .task:last-child { padding-bottom: 0; }
+  .ico { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 26px; flex: none; }
+  .tname { font-weight: 700; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+  .pill.done { background: #dcfce7; color: #166534; } .pill.waiting { background: #fef3c7; color: #92400e; } .pill.todo { background: #eef0f6; color: #4b5563; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .actions button { padding: 8px 10px; font-size: 14px; }
+  .days { display: flex; gap: 6px; flex-wrap: wrap; }
+  .days label { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: #eef0f6; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .days input { display: none; }
+  .days label:has(input:checked) { background: var(--pri); color: #fff; }
+  .emojis, .colors { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+  .emojis button { font-size: 24px; padding: 4px 6px; background: #f4f5fa; }
+  .colors button { width: 34px; height: 34px; border-radius: 50%; padding: 0; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); }
+  .field { margin: 12px 0; }
+  .field > span { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+  .switch input { width: 24px; height: 24px; }
+  dialog { border: 0; border-radius: 20px; padding: 18px; width: min(520px, calc(100vw - 24px)); }
+  dialog::backdrop { background: rgba(15, 23, 42, .5); }
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 99px; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: .92; }
+  code { background: #eef0f6; padding: 2px 6px; border-radius: 6px; word-break: break-all; }
+  #login { max-width: 360px; margin: 18vh auto 0; text-align: center; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="login" class="card">
+    <div class="big">🔐</div>
+    <h1>Painel dos Pais</h1>
+    <p class="muted">Digite o PIN configurado no servidor.</p>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN">
+    <p><button class="pri" id="loginBtn" style="width:100%">Entrar</button></p>
+    <p class="muted" id="loginErr"></p>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="row"><h1 class="grow" id="title">Missões</h1><button id="logout">Sair</button></div>
+
+    <div class="card lockbox">
+      <div class="big" id="lockIcon">🔒</div>
+      <div class="status" id="lockText">Tablet bloqueado</div>
+      <div class="muted" id="lockWhy"></div>
+      <div class="bar"><i id="bar" style="width:0"></i></div>
+      <div class="muted" id="progress"></div>
+      <div class="modes">
+        <button data-mode="auto">🤖 Automático</button>
+        <button data-mode="unlocked">🔓 Liberar hoje</button>
+        <button data-mode="locked">🔒 Bloquear hoje</button>
+      </div>
+    </div>
+
+    <h2>Hoje</h2>
+    <div class="card" id="today"></div>
+
+    <h2>Missões cadastradas</h2>
+    <div class="card" id="tasks"></div>
+    <p><button class="pri" id="addBtn" style="width:100%">+ Nova missão</button></p>
+
+    <h2>Ajustes</h2>
+    <div class="card">
+      <div class="field"><span>Nome da criança</span><input type="text" id="sName" maxlength="40"></div>
+      <label class="switch"><span><b>Pedir minha aprovação</b><br><span class="muted">Quando ligado, a missão só vale depois que você aprovar aqui.</span></span><input type="checkbox" id="sApproval"></label>
+      <div class="field"><span>Hora em que o dia recomeça</span>
+        <select id="sReset"></select>
+      </div>
+      <button class="pri" id="saveSettings">Salvar ajustes</button>
+      <button class="bad" id="resetDay" style="float:right">Zerar o dia de hoje</button>
+    </div>
+
+    <h2>Configurar o tablet</h2>
+    <div class="card">
+      <p class="muted" style="margin-top:0">No app do tablet, informe:</p>
+      <p>Endereço do servidor:<br><code id="srvUrl"></code></p>
+      <p>Chave do aparelho: definida na variável <code>DEVICE_KEY</code> do servidor.</p>
+      <p class="muted">Abrir a tela da criança no navegador: <a id="kidLink" href="/kid" target="_blank">/kid</a> (pede a chave na URL: <code>/kid?key=SUA_CHAVE</code>).</p>
+    </div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="taskForm">
+    <h1 id="dlgTitle" style="margin-top:0">Nova missão</h1>
+    <div class="field"><span>Nome da missão</span><input type="text" id="fTitle" maxlength="80" required placeholder="Ex.: Arrumar a cama"></div>
+    <div class="field"><span>Ícone</span>
+      <div class="row"><input type="text" id="fEmoji" maxlength="16" style="width:80px;text-align:center;font-size:24px"><span class="muted">toque em um ou digite outro</span></div>
+      <div class="emojis" id="emojis"></div>
+    </div>
+    <div class="field"><span>Cor</span><div class="colors" id="colors"></div></div>
+    <div class="field"><span>Dias da semana</span><div class="days" id="fDays"></div></div>
+    <div class="row" style="margin-top:18px">
+      <button type="button" class="bad" id="delBtn">Excluir</button>
+      <span class="grow"></span>
+      <button type="button" id="cancelBtn">Cancelar</button>
+      <button type="submit" class="pri">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const EMOJIS = ['🪥','🥞','🍛','🛁','🧩','📚','✏️','🛏️','👕','🧸','🥦','💧','🐶','🎒','🧹','🎹','⚽','🚲','😴','🙏','🍎','🧦','🍽️','🌱'];
+  const COLORS = ['#dbeafe','#fef3c7','#dcfce7','#ffedd5','#ede9fe','#fce7f3','#e0f2fe','#fee2e2','#ecfccb','#f1f5f9'];
+  const DAYS = ['D','S','T','Q','Q','S','S'];
+  let PIN = localStorage.getItem('parentPin') || '';
+  let cfg = null;
+  let editing = null;
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+
+  async function api(path, method = 'GET', body) {
+    const r = await fetch(path, {
+      method,
+      headers: { 'x-parent-pin': PIN, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403) { logout(data.error || 'PIN incorreto'); throw new Error('auth'); }
+    if (!r.ok) { toast(data.error || 'Erro'); throw new Error(data.error); }
+    return data;
+  }
+
+  function logout(msg) {
+    PIN = ''; localStorage.removeItem('parentPin');
+    $('app').classList.add('hidden'); $('login').classList.remove('hidden');
+    $('loginErr').textContent = msg || '';
+    if (es) es.close();
+  }
+
+  async function login() {
+    PIN = $('pin').value.trim();
+    try { await load(); localStorage.setItem('parentPin', PIN); } catch {}
+  }
+
+  async function load() {
+    cfg = await api('/api/admin/config');
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    renderAll();
+    listen();
+  }
+
+  function renderState(s) {
+    cfg.state = s;
+    $('title').textContent = `Missões do ${s.childName}`;
+    $('lockIcon').textContent = s.locked ? '🔒' : '🔓';
+    $('lockText').textContent = s.locked ? 'Tablet bloqueado' : 'Tablet liberado';
+    $('lockText').className = 'status ' + (s.locked ? 'locked' : 'free');
+    $('lockWhy').textContent = s.override === 'locked' ? 'Você bloqueou manualmente hoje'
+      : s.override === 'unlocked' ? 'Você liberou manualmente hoje'
+      : s.locked ? 'Libera sozinho quando todas as missões forem cumpridas' : 'Todas as missões cumpridas! 🎉';
+    $('bar').style.width = s.total ? (100 * s.done / s.total) + '%' : '100%';
+    $('progress').textContent = `${s.done}/${s.total} missões cumpridas` + (s.waiting ? ` · ${s.waiting} esperando aprovação` : '');
+    document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('sel', (s.override || 'auto') === b.dataset.mode));
+
+    $('today').innerHTML = s.tasks.length ? s.tasks.map((t) => {
+      const label = { done: 'Cumprida', waiting: 'Esperando você', todo: 'A fazer' }[t.status];
+      let btns = '';
+      if (t.status === 'waiting') btns = `<button class="ok" data-act="approve" data-id="${t.id}">Aprovar</button><button class="bad" data-act="reject" data-id="${t.id}">Recusar</button>`;
+      else if (t.status === 'todo') btns = `<button data-act="done" data-id="${t.id}">Marcar ✓</button>`;
+      else btns = `<button data-act="undo" data-id="${t.id}">Desfazer</button>`;
+      return `<div class="task"><div class="ico" style="background:${esc(t.color)}">${esc(t.emoji)}</div>
+        <div class="grow"><div class="tname">${esc(t.title)}</div><span class="pill ${t.status}">${label}</span></div>
+        <div class="actions">${btns}</div></div>`;
+    }).join('') : '<p class="muted" style="margin:0">Nenhuma missão para hoje (veja os dias da semana de cada missão).</p>';
+  }
+
+  function renderAll() {
+    renderState(cfg.state);
+    $('tasks').innerHTML = cfg.tasks.length ? cfg.tasks.map((t, i) => `
+      <div class="task"><div class="ico" style="background:${esc(t.color)}">${esc(t.emoji)}</div>
+      <div class="grow"><div class="tname">${esc(t.title)}</div><div class="muted">${t.days.length === 7 ? 'Todos os dias' : t.days.map((d) => ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][d]).join(', ') || 'Nenhum dia'}</div></div>
+      <div class="actions">
+        <button data-move="-1" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button data-move="1" data-i="${i}" ${i === cfg.tasks.length - 1 ? 'disabled' : ''}>↓</button>
+        <button data-edit="${t.id}">Editar</button>
+      </div></div>`).join('') : '<p class="muted" style="margin:0">Nenhuma missão ainda.</p>';
+    $('sName').value = cfg.settings.childName;
+    $('sApproval').checked = cfg.settings.requireApproval;
+    $('sReset').innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === cfg.settings.resetHour ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
+    $('srvUrl').textContent = location.origin;
+  }
+
+  // ---------- tempo real
+  let es;
+  function listen() {
+    if (es) es.close();
+    es = new EventSource(`/api/events?pin=${encodeURIComponent(PIN)}`);
+    es.addEventListener('state', (ev) => { if (cfg) renderState(JSON.parse(ev.data)); });
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && PIN) load().catch(() => {}); });
+
+  // ---------- eventos
+  $('loginBtn').onclick = login;
+  $('pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+  $('logout').onclick = () => logout();
+
+  document.querySelectorAll('.modes button').forEach((b) => b.onclick = async () => {
+    renderState(await api('/api/admin/override', 'POST', { mode: b.dataset.mode }));
+    toast({ auto: 'Modo automático', unlocked: 'Tablet liberado hoje', locked: 'Tablet bloqueado hoje' }[b.dataset.mode]);
+  });
+
+  $('today').onclick = async (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const { act, id } = b.dataset;
+    const url = act === 'approve' || act === 'reject' ? `/api/admin/tasks/${id}/${act}` : `/api/tasks/${id}/${act}`;
+    renderState(await api(url, 'POST'));
+  };
+
+  $('tasks').onclick = async (e) => {
+    const mv = e.target.closest('button[data-move]');
+    if (mv) {
+      const i = +mv.dataset.i, j = i + +mv.dataset.move;
+      const ids = cfg.tasks.map((t) => t.id);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      await api('/api/admin/reorder', 'POST', { ids });
+      return load();
+    }
+    const ed = e.target.closest('button[data-edit]');
+    if (ed) openDialog(cfg.tasks.find((t) => t.id === ed.dataset.edit));
+  };
+
+  $('addBtn').onclick = () => openDialog(null);
+
+  function openDialog(t) {
+    editing = t;
+    $('dlgTitle').textContent = t ? 'Editar missão' : 'Nova missão';
+    $('fTitle').value = t ? t.title : '';
+    $('fEmoji').value = t ? t.emoji : '⭐';
+    $('delBtn').classList.toggle('hidden', !t);
+    const days = t ? t.days : [0, 1, 2, 3, 4, 5, 6];
+    $('fDays').innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" value="${i}" ${days.includes(i) ? 'checked' : ''}>${d}</label>`).join('');
+    $('colors').dataset.value = t ? t.color : COLORS[cfg.tasks.length % COLORS.length];
+    $('colors').innerHTML = COLORS.map((c) => `<button type="button" data-c="${c}" style="background:${c}" class="${c === $('colors').dataset.value ? 'sel' : ''}"></button>`).join('');
+    $('dlg').showModal();
+  }
+  $('emojis').innerHTML = EMOJIS.map((e) => `<button type="button">${e}</button>`).join('');
+  $('emojis').onclick = (e) => { const b = e.target.closest('button'); if (b) $('fEmoji').value = b.textContent; };
+  $('colors').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('colors').dataset.value = b.dataset.c;
+    $('colors').querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+  };
+  $('cancelBtn').onclick = () => $('dlg').close();
+  $('taskForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = {
+      title: $('fTitle').value,
+      emoji: $('fEmoji').value,
+      color: $('colors').dataset.value,
+      days: [...$('fDays').querySelectorAll('input:checked')].map((x) => +x.value),
+    };
+    if (editing) await api(`/api/admin/tasks/${editing.id}`, 'PUT', body);
+    else await api('/api/admin/tasks', 'POST', body);
+    $('dlg').close();
+    toast('Missão salva');
+    load();
+  };
+  $('delBtn').onclick = async () => {
+    if (!editing || !confirm(`Excluir a missão "${editing.title}"?`)) return;
+    await api(`/api/admin/tasks/${editing.id}`, 'DELETE');
+    $('dlg').close();
+    toast('Missão excluída');
+    load();
+  };
+
+  $('saveSettings').onclick = async () => {
+    await api('/api/admin/settings', 'PUT', { childName: $('sName').value, requireApproval: $('sApproval').checked, resetHour: +$('sReset').value });
+    toast('Ajustes salvos');
+    load();
+  };
+  $('resetDay').onclick = async () => {
+    if (!confirm('Desmarcar todas as missões de hoje?')) return;
+    renderState(await api('/api/admin/reset-day', 'POST'));
+    toast('Dia zerado');
+  };
+
+  if (PIN) load().catch(() => {});
+})();
+</script>
+</body>
+</html>
