@@ -52,7 +52,7 @@ class LockService : Service() {
         if (!prefs.isConfigured) return
         val locked = try {
             val s = StateClient.fetch(prefs.serverUrl, prefs.deviceKey)
-            prefs.saveState(s.locked, s.day, s.resetHour)
+            prefs.saveState(s.locked, s.day, s.resetHour, s.freeUntilLocal)
             s.locked
         } catch (e: Exception) {
             prefs.offlineLocked()

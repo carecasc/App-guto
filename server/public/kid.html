@@ -61,6 +61,49 @@
   .yes { background: var(--green); color: #fff; }
   .no { background: #eef0f5; color: var(--ink); }
 
+  /* Botão de jogar em missões do tipo desafio */
+  .play { background: #4f46e5; color: #fff; border: 0; border-radius: 16px; font: inherit; font-weight: 900; font-size: 20px; padding: 14px 18px; flex: none; }
+  .card.quiz:not(.done) { border-color: #c7d2fe; }
+
+  /* Tela "acabou o tempo" */
+  .timeup { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 24px;
+    background: radial-gradient(circle at 50% 30%, #eef2ff, #c7d2fe 70%, #a5b4fc); }
+  .timeup.show { display: grid; }
+  .timeup h2 { font-size: clamp(32px, 6vw, 60px); margin: 8px 0; font-weight: 900; }
+  .timeup p { font-size: clamp(18px, 2.6vw, 26px); margin: 0 auto 26px; max-width: 700px; }
+  .bigbtn { background: #4f46e5; color: #fff; border: 0; border-radius: 24px; font: inherit; font-size: clamp(24px, 3.4vw, 34px);
+    font-weight: 900; padding: 22px 44px; box-shadow: 0 8px 0 #3730a3; cursor: pointer; }
+  .bigbtn:active { transform: translateY(4px); box-shadow: 0 4px 0 #3730a3; }
+  .clock { position: fixed; top: 14px; right: 18px; background: #fff; border: 2px solid var(--line); border-radius: 99px; padding: 6px 14px; font-weight: 800; display: none; }
+
+  /* Jogo */
+  .game { position: fixed; inset: 0; background: #f8fafc; display: none; flex-direction: column; align-items: center; padding: 18px 16px; overflow: auto; }
+  .game.show { display: flex; }
+  .gtop { width: 100%; max-width: 900px; display: flex; align-items: center; gap: 12px; }
+  .gtop .x { background: #eef0f5; border: 0; border-radius: 14px; font-size: 20px; font-weight: 800; padding: 10px 16px; }
+  .gstars { flex: 1; text-align: center; font-size: clamp(26px, 4vw, 40px); letter-spacing: 4px; }
+  .qbox { margin: 16px 0 10px; text-align: center; }
+  .qlabel { color: var(--muted); font-weight: 800; letter-spacing: 1px; font-size: 16px; }
+  .qtext { font-size: clamp(54px, 10vw, 96px); font-weight: 900; margin: 4px 0; }
+  .listen { background: #fde68a; border: 0; border-radius: 22px; font: inherit; font-size: clamp(26px, 4vw, 36px); font-weight: 900; padding: 16px 30px; margin: 10px 0; }
+  .answer { min-width: 240px; min-height: 84px; padding: 8px 22px; border-radius: 20px; background: #fff; border: 3px solid #c7d2fe;
+    font-size: clamp(40px, 7vw, 64px); font-weight: 900; text-align: center; letter-spacing: 3px; }
+  .answer.ok { border-color: var(--green); background: #f0fdf4; }
+  .answer.bad { border-color: #ef4444; background: #fef2f2; animation: shake .35s; }
+  .fb { min-height: 40px; font-size: clamp(20px, 3vw, 28px); font-weight: 800; margin: 10px 0; text-align: center; }
+  .kb { width: 100%; max-width: 900px; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+  .kb .r { display: flex; gap: 8px; justify-content: center; }
+  .kb button { flex: 1; max-width: 86px; min-height: 64px; border: 0; border-radius: 14px; background: #fff; box-shadow: 0 4px 0 #d1d5db;
+    font: inherit; font-size: 28px; font-weight: 800; color: var(--ink); }
+  .kb.num button { max-width: 130px; min-height: 78px; font-size: 38px; }
+  .kb button:active { transform: translateY(3px); box-shadow: 0 1px 0 #d1d5db; }
+  .kb .ok { background: var(--green); color: #fff; box-shadow: 0 4px 0 #15803d; max-width: 180px; }
+  .kb .del { background: #fee2e2; box-shadow: 0 4px 0 #fca5a5; max-width: 130px; }
+  .game.dict .qtext { font-size: clamp(40px, 6vw, 60px); margin: 0; }
+  .game.dict .qbox { margin: 6px 0; }
+  .kb.abc button { min-height: 54px; font-size: 24px; }
+  @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+
   .confetti { position: fixed; top: -20px; font-size: 28px; pointer-events: none; animation: fall linear forwards; }
   @keyframes fall { to { transform: translateY(110vh) rotate(540deg); } }
   @keyframes pop { 0% { transform: scale(.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
@@ -98,6 +141,33 @@
   </div>
 </div>
 
+<div class="clock" id="clock"></div>
+
+<div class="timeup" id="timeup">
+  <div>
+    <div class="big">⏰</div>
+    <h2>Acabou o tempo!</h2>
+    <p id="tuMsg"></p>
+    <button class="bigbtn" id="tuPlay">🎮 Jogar e ganhar tempo</button>
+  </div>
+</div>
+
+<div class="game" id="game">
+  <div class="gtop">
+    <button class="x" id="gQuit">✕ Sair</button>
+    <div class="gstars" id="gStars"></div>
+    <span style="width:90px"></span>
+  </div>
+  <div class="qbox">
+    <div class="qlabel" id="qLabel"></div>
+    <div class="qtext" id="qText"></div>
+    <button class="listen" id="qListen">🔊 Ouvir de novo</button>
+  </div>
+  <div class="answer" id="ans"></div>
+  <div class="fb" id="fb"></div>
+  <div class="kb" id="kb"></div>
+</div>
+
 <div class="net" id="net">Sem conexão… tentando de novo</div>
 
 <script>
@@ -128,25 +198,39 @@
     $('bar').style.width = s.total ? `${(100 * s.done) / s.total}%` : '100%';
 
     $('list').innerHTML = s.tasks.length ? s.tasks.map((t, i) => {
+      const quiz = t.kind === 'quiz';
       const st = t.status === 'done' ? '⭐ Estrela conquistada!'
         : t.status === 'waiting' ? '⏳ Esperando o papai/mamãe conferir'
-        : '+1 estrela';
+        : quiz ? `🎮 Acerte ${s.quizGoal} perguntas para ganhar a estrela` : '+1 estrela';
       const mark = t.status === 'done' ? '✓' : t.status === 'waiting' ? '⏳' : '';
-      return `<div class="card ${t.status}" data-id="${esc(t.id)}">
+      const right = quiz && t.status === 'todo' ? '<button class="play">Jogar ▶</button>' : `<div class="check">${mark}</div>`;
+      return `<div class="card ${t.status} ${quiz ? 'quiz' : ''}" data-id="${esc(t.id)}">
         <div class="icon" style="background:${esc(t.color)}">${esc(t.emoji)}</div>
         <div class="body"><div class="lbl">MISSÃO ${i + 1}</div><div class="title">${esc(t.title)}</div><div class="state">${st}</div></div>
-        <div class="check">${mark}</div></div>`;
+        ${right}</div>`;
     }).join('') : '<div class="empty">Aproveite o dia! 🎉</div>';
 
     if (!first && s.done > prevDone && prevDone >= 0) confetti(s.done === s.total ? 60 : 18);
     prevDone = s.done;
 
-    $('free').classList.toggle('show', !s.locked && !bridge);
+    $('free').classList.toggle('show', !s.locked && !bridge && !gameOpen);
     $('freeMsg').textContent = s.override === 'unlocked' && s.done < s.total
       ? 'O papai/mamãe liberou o tablet. Divirta-se!'
       : 'Você completou todas as missões. Parabéns!';
 
-    if (bridge && bridge.onState) bridge.onState(JSON.stringify({ locked: s.locked, done: s.done, total: s.total, day: s.day, resetHour: s.resetHour }));
+    // Tela de "acabou o tempo"
+    const timeUp = s.locked && s.reason === 'time';
+    $('timeup').classList.toggle('show', timeUp && !gameOpen);
+    if (timeUp) {
+      $('tuMsg').textContent = s.canEarn
+        ? `Acerte ${s.quizGoal} perguntas de matemática e ditado para ganhar mais ${s.bonusMinutes} minutos!`
+        : 'Por hoje chega de tablet! Amanhã tem mais. 🌙';
+      $('tuPlay').style.display = s.canEarn ? '' : 'none';
+    }
+    clockOffset = Date.parse(s.serverTime) - Date.now();
+    tickClock();
+
+    if (bridge && bridge.onState) bridge.onState(JSON.stringify({ locked: s.locked, reason: s.reason, done: s.done, total: s.total, day: s.day, resetHour: s.resetHour, freeUntil: s.freeUntil, serverTime: s.serverTime }));
   }
 
   function confetti(n) {
@@ -169,6 +253,7 @@
     const t = state.tasks.find((x) => x.id === card.dataset.id);
     if (!t) return;
     if (t.status === 'done') return;
+    if (t.kind === 'quiz') { startGame({ purpose: 'task', taskId: t.id }); return; }
     pending = t;
     $('mEmoji').textContent = t.emoji;
     if (t.status === 'waiting') {
@@ -192,6 +277,161 @@
       if (r.ok) render(await r.json());
     } catch { showNet(true); }
   };
+
+  // ------------------------------------------------------------ relógio
+  let clockOffset = 0;
+  function tickClock() {
+    const el = $('clock');
+    if (!state || state.locked || !state.freeUntil) { el.style.display = 'none'; return; }
+    const left = Math.max(0, state.freeUntil - (Date.now() + clockOffset));
+    const m = Math.floor(left / 60000), sec = Math.floor((left % 60000) / 1000);
+    el.textContent = `⏱ ${m}:${String(sec).padStart(2, '0')}`;
+    el.style.display = 'block';
+    if (left <= 0) poll();
+  }
+  setInterval(tickClock, 1000);
+
+  // ------------------------------------------------------------ voz
+  function speak(text) {
+    if (bridge && bridge.speak) { bridge.speak(text); return; }
+    if ('speechSynthesis' in window) {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'pt-BR';
+      u.rate = 0.8;
+      const v = speechSynthesis.getVoices().find((x) => x.lang && x.lang.toLowerCase().startsWith('pt'));
+      if (v) u.voice = v;
+      speechSynthesis.speak(u);
+    }
+  }
+
+  // ------------------------------------------------------------ jogo
+  let gameOpen = false;
+  let game = null; // { sessionId, goal, correctCount, question }
+  let typed = '';
+  let busy = false;
+
+  async function post(path, body) {
+    const r = await fetch(path, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'Erro');
+    return data;
+  }
+
+  async function startGame(opts) {
+    try {
+      game = await post('/api/quiz/start', opts);
+    } catch (e) { alert(e.message); return; }
+    gameOpen = true;
+    $('timeup').classList.remove('show');
+    $('game').classList.add('show');
+    showQuestion();
+  }
+
+  function stars() {
+    const g = game.goal, c = Math.min(game.correctCount, g);
+    $('gStars').textContent = '⭐'.repeat(c) + '☆'.repeat(g - c);
+  }
+
+  function showQuestion() {
+    typed = '';
+    busy = false;
+    stars();
+    const q = game.question;
+    $('fb').textContent = '';
+    $('ans').className = 'answer';
+    $('game').classList.toggle('dict', q.type === 'dictation');
+    if (q.type === 'math') {
+      $('qLabel').textContent = 'QUANTO É?';
+      $('qText').textContent = q.text.replace('-', '−');
+      $('qListen').style.display = 'none';
+      buildKb('num');
+    } else {
+      $('qLabel').textContent = 'ESCREVA A PALAVRA QUE VOCÊ OUVIR';
+      $('qText').textContent = '👂';
+      $('qListen').style.display = '';
+      buildKb('abc');
+      setTimeout(() => speak(q.word), 300);
+    }
+    drawTyped();
+  }
+
+  function drawTyped() { $('ans').textContent = typed || ' '; }
+
+  function buildKb(kind) {
+    const rows = kind === 'num'
+      ? [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['⌫', '0', '✔']]
+      : [['q','w','e','r','t','y','u','i','o','p'], ['a','s','d','f','g','h','j','k','l','ç'], ['z','x','c','v','b','n','m'],
+         ['á','â','ã','é','ê','í','ó','ô','õ','ú'], ['⌫', '✔']];
+    $('kb').className = 'kb ' + kind;
+    $('kb').innerHTML = rows.map((r) => '<div class="r">' + r.map((k) =>
+      `<button data-k="${k}" class="${k === '✔' ? 'ok' : k === '⌫' ? 'del' : ''}">${k === '✔' ? (kind === 'num' ? '✔' : '✔ Pronto') : k}</button>`).join('') + '</div>').join('');
+  }
+
+  function press(k) {
+    if (busy || !game) return;
+    if (k === '⌫') typed = typed.slice(0, -1);
+    else if (k === '✔') return submit();
+    else if (typed.length < 20) typed += k;
+    drawTyped();
+  }
+
+  $('kb').addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (b) press(b.dataset.k); });
+  document.addEventListener('keydown', (e) => {
+    if (!gameOpen) return;
+    if (e.key === 'Backspace') press('⌫');
+    else if (e.key === 'Enter') press('✔');
+    else if (e.key.length === 1 && /[0-9a-zà-úç]/i.test(e.key)) press(e.key.toLowerCase());
+  });
+  $('qListen').onclick = () => game && game.question.word && speak(game.question.word);
+
+  async function submit() {
+    if (!typed.trim()) return;
+    busy = true;
+    let r;
+    try { r = await post('/api/quiz/answer', { sessionId: game.sessionId, answer: typed }); }
+    catch (e) { $('fb').textContent = e.message; closeGame(); return; }
+    if (r.correct) {
+      $('ans').className = 'answer ok';
+      $('fb').textContent = pick(['Acertou! 🎉', 'Muito bem! ⭐', 'Isso aí! 🚀', 'Mandou bem! 💪']);
+      speak(pick(['Acertou!', 'Muito bem!', 'Isso aí!']));
+      game.correctCount = r.correctCount;
+      stars();
+    } else {
+      $('ans').className = 'answer bad';
+      $('fb').textContent = `Quase! A resposta certa é: ${r.expected}`;
+    }
+    if (r.finished) {
+      confetti(70);
+      setTimeout(() => {
+        $('qLabel').textContent = '';
+        $('qText').textContent = '🏆';
+        $('qListen').style.display = 'none';
+        $('ans').className = 'answer ok';
+        $('ans').textContent = r.purpose === 'time' ? `+${r.bonusMinutes} minutos!` : 'Missão cumprida!';
+        $('fb').textContent = 'Parabéns! Você conseguiu!';
+        speak('Parabéns! Você conseguiu!');
+        $('kb').innerHTML = '';
+        setTimeout(() => { closeGame(); render(r.state); }, 3000);
+      }, 900);
+      return;
+    }
+    setTimeout(() => { game = { ...game, ...r }; showQuestion(); }, r.correct ? 1000 : 2600);
+  }
+
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+
+  function closeGame() {
+    gameOpen = false;
+    game = null;
+    $('game').classList.remove('show');
+    if (state) render(state);
+  }
+  $('gQuit').onclick = () => {
+    if (game) post('/api/quiz/quit', { sessionId: game.sessionId }).catch(() => {});
+    closeGame();
+  };
+  $('tuPlay').onclick = () => startGame({ purpose: 'time' });
 
   function showNet(on) { $('net').classList.toggle('show', on); }
 

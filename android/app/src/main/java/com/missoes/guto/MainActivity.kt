@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -33,6 +34,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -53,12 +55,22 @@ class MainActivity : Activity() {
     private lateinit var freePanel: LinearLayout
     private lateinit var grid: GridView
     private lateinit var offline: TextView
+    private lateinit var clock: TextView
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
     private val ui = Handler(Looper.getMainLooper())
 
     private var locked = true
     private var showingMissionsWhileFree = false
     private var lastBridgeUpdate = 0L
     private var pageFailed = false
+
+    private val clockTick = object : Runnable {
+        override fun run() {
+            updateClock()
+            ui.postDelayed(this, 1000)
+        }
+    }
 
     private val poll = object : Runnable {
         override fun run() {
@@ -76,6 +88,13 @@ class MainActivity : Activity() {
             return
         }
         Policy.applyOwnerPolicies(this)
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("pt", "BR")
+                tts?.setSpeechRate(0.8f)
+                ttsReady = true
+            }
+        }
         buildUi()
         LockService.start(this)
         locked = prefs.offlineLocked()
@@ -94,12 +113,20 @@ class MainActivity : Activity() {
         render()
         ui.removeCallbacks(poll)
         ui.post(poll)
+        ui.removeCallbacks(clockTick)
+        ui.post(clockTick)
+    }
+
+    override fun onDestroy() {
+        tts?.shutdown()
+        super.onDestroy()
     }
 
     override fun onPause() {
         super.onPause()
         isForeground = false
         ui.removeCallbacks(poll)
+        ui.removeCallbacks(clockTick)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -150,7 +177,7 @@ class MainActivity : Activity() {
         thread {
             val result = try {
                 val s = StateClient.fetch(prefs.serverUrl, prefs.deviceKey)
-                prefs.saveState(s.locked, s.day, s.resetHour)
+                prefs.saveState(s.locked, s.day, s.resetHour, s.freeUntilLocal)
                 s.locked
             } catch (e: Exception) {
                 prefs.offlineLocked()
@@ -168,7 +195,8 @@ class MainActivity : Activity() {
         fun onState(json: String) {
             val o = runCatching { JSONObject(json) }.getOrNull() ?: return
             val l = o.optBoolean("locked", true)
-            prefs.saveState(l, o.optString("day"), if (o.has("resetHour")) o.optInt("resetHour") else null)
+            val until = toLocalTime(o.optLong("freeUntil", 0L), o.optString("serverTime"))
+            prefs.saveState(l, o.optString("day"), if (o.has("resetHour")) o.optInt("resetHour") else null, until)
             ui.post {
                 lastBridgeUpdate = System.currentTimeMillis()
                 pageFailed = false
@@ -176,6 +204,30 @@ class MainActivity : Activity() {
                 render()
             }
         }
+
+        /** Usado pelo ditado: o tablet fala a palavra. */
+        @JavascriptInterface
+        fun speak(text: String) {
+            ui.post {
+                if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "missoes")
+                else Toast.makeText(this@MainActivity, "Voz não disponível neste tablet", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** Mostra o tempo restante na tela de apps e bloqueia quando acabar. */
+    private fun updateClock() {
+        val until = prefs.freeUntilLocal
+        if (locked || until <= 0) { clock.visibility = View.GONE; return }
+        val left = until - System.currentTimeMillis()
+        if (left <= 0) {
+            clock.visibility = View.GONE
+            setLocked(true)
+            web.evaluateJavascript("window.refreshState && window.refreshState()", null)
+            return
+        }
+        clock.visibility = View.VISIBLE
+        clock.text = String.format("⏱ %d:%02d", left / 60000, (left % 60000) / 1000)
     }
 
     // ------------------------------------------------------------------ UI
@@ -233,6 +285,14 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.parseColor("#1F2430"))
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        clock = TextView(this).apply {
+            textSize = 22f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#4F46E5"))
+            setPadding(dp(12), 0, dp(16), 0)
+            visibility = View.GONE
+        }
+        header.addView(clock)
         header.addView(Button(this).apply {
             text = "⭐ Missões"
             isAllCaps = false

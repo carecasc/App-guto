@@ -63,6 +63,13 @@
   code { background: #eef0f6; padding: 2px 6px; border-radius: 6px; word-break: break-all; }
   #login { max-width: 360px; margin: 18vh auto 0; text-align: center; }
   .hidden { display: none !important; }
+  .timebox { margin-top: 12px; padding: 12px; background: #f4f5fa; border-radius: 14px; }
+  .timebox .t { font-size: 18px; font-weight: 800; }
+  .timebtns { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  textarea { width: 100%; min-height: 120px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; }
+  .chk { display: inline-flex; align-items: center; gap: 6px; margin: 4px 12px 4px 0; font-weight: 600; }
+  .chk input { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
@@ -86,6 +93,15 @@
       <div class="muted" id="lockWhy"></div>
       <div class="bar"><i id="bar" style="width:0"></i></div>
       <div class="muted" id="progress"></div>
+      <div class="timebox" id="timebox">
+        <div class="t" id="timeText"></div>
+        <div class="muted" id="timeSub"></div>
+        <div class="timebtns">
+          <button data-min="-15">−15 min</button>
+          <button data-min="15">+15 min</button>
+          <button data-min="30">+30 min</button>
+        </div>
+      </div>
       <div class="modes">
         <button data-mode="auto">🤖 Automático</button>
         <button data-mode="unlocked">🔓 Liberar hoje</button>
@@ -107,6 +123,29 @@
       <div class="field"><span>Hora em que o dia recomeça</span>
         <select id="sReset"></select>
       </div>
+      <h3 style="margin:22px 0 4px">⏱ Tempo de tela</h3>
+      <div class="grid2">
+        <div class="field"><span>Minutos liberados ao cumprir as missões (0 = sem limite)</span><input type="number" id="sScreen" min="0" max="1440"></div>
+        <div class="field"><span>Minutos ganhos por rodada do jogo</span><input type="number" id="sBonus" min="1" max="240"></div>
+      </div>
+      <div class="field"><span>Máximo de rodadas de bônus por dia (0 = sem limite)</span><input type="number" id="sMaxBonus" min="0" max="50"></div>
+
+      <h3 style="margin:22px 0 4px">🎮 Jogo de perguntas</h3>
+      <div class="field"><span>Acertos necessários por rodada</span><input type="number" id="qGoal" min="1" max="50"></div>
+      <div class="field"><span>Tipos de pergunta</span>
+        <label class="chk"><input type="checkbox" id="qMath"> Matemática</label>
+        <label class="chk"><input type="checkbox" id="qDict"> Ditado (o tablet fala a palavra)</label>
+      </div>
+      <div class="field"><span>Contas</span>
+        <label class="chk"><input type="checkbox" class="qop" value="+"> +</label>
+        <label class="chk"><input type="checkbox" class="qop" value="-"> −</label>
+        <label class="chk"><input type="checkbox" class="qop" value="×"> ×</label>
+        <label class="chk"><input type="checkbox" class="qop" value="÷"> ÷</label>
+      </div>
+      <div class="field"><span>Maior número nas contas</span><input type="number" id="qMax" min="2" max="1000"></div>
+      <div class="field"><span>Palavras do ditado (uma por linha)</span><textarea id="qWords"></textarea></div>
+      <label class="switch"><span><b>Exigir acentos no ditado</b><br><span class="muted">Desligado: "pao" vale como "pão".</span></span><input type="checkbox" id="qStrict"></label>
+
       <button class="pri" id="saveSettings">Salvar ajustes</button>
       <button class="bad" id="resetDay" style="float:right">Zerar o dia de hoje</button>
     </div>
@@ -125,6 +164,12 @@
   <form method="dialog" id="taskForm">
     <h1 id="dlgTitle" style="margin-top:0">Nova missão</h1>
     <div class="field"><span>Nome da missão</span><input type="text" id="fTitle" maxlength="80" required placeholder="Ex.: Arrumar a cama"></div>
+    <div class="field"><span>Tipo</span>
+      <select id="fKind">
+        <option value="normal">✅ Normal — a criança marca que fez</option>
+        <option value="quiz">🎮 Desafio — só vale acertando as perguntas do jogo</option>
+      </select>
+    </div>
     <div class="field"><span>Ícone</span>
       <div class="row"><input type="text" id="fEmoji" maxlength="16" style="width:80px;text-align:center;font-size:24px"><span class="muted">toque em um ou digite outro</span></div>
       <div class="emojis" id="emojis"></div>
@@ -145,7 +190,7 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const EMOJIS = ['🪥','🥞','🍛','🛁','🧩','📚','✏️','🛏️','👕','🧸','🥦','💧','🐶','🎒','🧹','🎹','⚽','🚲','😴','🙏','🍎','🧦','🍽️','🌱'];
+  const EMOJIS = ['🎮','🧮','🔤','🪥','🥞','🍛','🛁','🧩','📚','✏️','🛏️','👕','🧸','🥦','💧','🐶','🎒','🧹','🎹','⚽','🚲','😴','🙏','🍎','🧦','🍽️','🌱'];
   const COLORS = ['#dbeafe','#fef3c7','#dcfce7','#ffedd5','#ede9fe','#fce7f3','#e0f2fe','#fee2e2','#ecfccb','#f1f5f9'];
   const DAYS = ['D','S','T','Q','Q','S','S'];
   let PIN = localStorage.getItem('parentPin') || '';
@@ -197,6 +242,8 @@
       : s.locked ? 'Libera sozinho quando todas as missões forem cumpridas' : 'Todas as missões cumpridas! 🎉';
     $('bar').style.width = s.total ? (100 * s.done / s.total) + '%' : '100%';
     $('progress').textContent = `${s.done}/${s.total} missões cumpridas` + (s.waiting ? ` · ${s.waiting} esperando aprovação` : '');
+    clockOffset = Date.parse(s.serverTime) - Date.now();
+    tickTime();
     document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('sel', (s.override || 'auto') === b.dataset.mode));
 
     $('today').innerHTML = s.tasks.length ? s.tasks.map((t) => {
@@ -206,16 +253,38 @@
       else if (t.status === 'todo') btns = `<button data-act="done" data-id="${t.id}">Marcar ✓</button>`;
       else btns = `<button data-act="undo" data-id="${t.id}">Desfazer</button>`;
       return `<div class="task"><div class="ico" style="background:${esc(t.color)}">${esc(t.emoji)}</div>
-        <div class="grow"><div class="tname">${esc(t.title)}</div><span class="pill ${t.status}">${label}</span></div>
+        <div class="grow"><div class="tname">${esc(t.title)}${t.kind === 'quiz' ? ' 🎮' : ''}</div><span class="pill ${t.status}">${label}</span></div>
         <div class="actions">${btns}</div></div>`;
     }).join('') : '<p class="muted" style="margin:0">Nenhuma missão para hoje (veja os dias da semana de cada missão).</p>';
   }
+
+  let clockOffset = 0;
+  function tickTime() {
+    const s = cfg && cfg.state;
+    if (!s) return;
+    if (s.reason === 'time') {
+      $('lockWhy').textContent = 'O tempo de tela acabou' + (s.canEarn ? ' — ele pode jogar para ganhar mais' : '');
+    }
+    const q = s.quizToday || { rounds: 0 };
+    const quizTxt = q.rounds ? `Jogo hoje: ${q.won} rodada(s) vencida(s) · ${q.correct} acertos · ${q.wrong} erros` : 'Jogo hoje: ainda não jogou';
+    const bonusTxt = s.maxBonusPerDay ? ` · bônus ${s.bonusUsed}/${s.maxBonusPerDay}` : '';
+    if (s.freeUntil && s.override !== 'unlocked') {
+      const left = s.freeUntil - (Date.now() + clockOffset);
+      $('timeText').textContent = left > 0 ? `⏱ ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')} de tela restantes` : '⏰ Tempo esgotado';
+    } else if (s.override === 'unlocked' || (!s.locked && !s.screenMinutes)) {
+      $('timeText').textContent = '⏱ Sem limite de tempo hoje';
+    } else {
+      $('timeText').textContent = s.screenMinutes ? `⏱ ${s.screenMinutes} min de tela ao cumprir as missões` : '⏱ Sem limite de tempo';
+    }
+    $('timeSub').textContent = quizTxt + bonusTxt;
+  }
+  setInterval(tickTime, 1000);
 
   function renderAll() {
     renderState(cfg.state);
     $('tasks').innerHTML = cfg.tasks.length ? cfg.tasks.map((t, i) => `
       <div class="task"><div class="ico" style="background:${esc(t.color)}">${esc(t.emoji)}</div>
-      <div class="grow"><div class="tname">${esc(t.title)}</div><div class="muted">${t.days.length === 7 ? 'Todos os dias' : t.days.map((d) => ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][d]).join(', ') || 'Nenhum dia'}</div></div>
+      <div class="grow"><div class="tname">${esc(t.title)}${t.kind === 'quiz' ? ' 🎮' : ''}</div><div class="muted">${t.days.length === 7 ? 'Todos os dias' : t.days.map((d) => ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][d]).join(', ') || 'Nenhum dia'}</div></div>
       <div class="actions">
         <button data-move="-1" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button data-move="1" data-i="${i}" ${i === cfg.tasks.length - 1 ? 'disabled' : ''}>↓</button>
@@ -225,6 +294,17 @@
     $('sApproval').checked = cfg.settings.requireApproval;
     $('sReset').innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === cfg.settings.resetHour ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('');
     $('srvUrl').textContent = location.origin;
+    const st = cfg.settings, q = st.quiz;
+    $('sScreen').value = st.screenMinutes;
+    $('sBonus').value = st.bonusMinutes;
+    $('sMaxBonus').value = st.maxBonusPerDay;
+    $('qGoal').value = q.goal;
+    $('qMath').checked = q.math;
+    $('qDict').checked = q.dictation;
+    document.querySelectorAll('.qop').forEach((c) => c.checked = q.ops.includes(c.value));
+    $('qMax').value = q.maxNumber;
+    $('qWords').value = q.words.join('\n');
+    $('qStrict').checked = q.strictAccents;
   }
 
   // ---------- tempo real
@@ -244,6 +324,11 @@
   document.querySelectorAll('.modes button').forEach((b) => b.onclick = async () => {
     renderState(await api('/api/admin/override', 'POST', { mode: b.dataset.mode }));
     toast({ auto: 'Modo automático', unlocked: 'Tablet liberado hoje', locked: 'Tablet bloqueado hoje' }[b.dataset.mode]);
+  });
+
+  document.querySelectorAll('.timebtns button').forEach((b) => b.onclick = async () => {
+    renderState(await api('/api/admin/add-time', 'POST', { minutes: +b.dataset.min }));
+    toast(`${+b.dataset.min > 0 ? '+' : ''}${b.dataset.min} minutos`);
   });
 
   $('today').onclick = async (e) => {
@@ -273,6 +358,7 @@
     $('dlgTitle').textContent = t ? 'Editar missão' : 'Nova missão';
     $('fTitle').value = t ? t.title : '';
     $('fEmoji').value = t ? t.emoji : '⭐';
+    $('fKind').value = t ? (t.kind || 'normal') : 'normal';
     $('delBtn').classList.toggle('hidden', !t);
     const days = t ? t.days : [0, 1, 2, 3, 4, 5, 6];
     $('fDays').innerHTML = DAYS.map((d, i) => `<label><input type="checkbox" value="${i}" ${days.includes(i) ? 'checked' : ''}>${d}</label>`).join('');
@@ -292,6 +378,7 @@
     e.preventDefault();
     const body = {
       title: $('fTitle').value,
+      kind: $('fKind').value,
       emoji: $('fEmoji').value,
       color: $('colors').dataset.value,
       days: [...$('fDays').querySelectorAll('input:checked')].map((x) => +x.value),
@@ -311,7 +398,16 @@
   };
 
   $('saveSettings').onclick = async () => {
-    await api('/api/admin/settings', 'PUT', { childName: $('sName').value, requireApproval: $('sApproval').checked, resetHour: +$('sReset').value });
+    await api('/api/admin/settings', 'PUT', {
+      childName: $('sName').value, requireApproval: $('sApproval').checked, resetHour: +$('sReset').value,
+      screenMinutes: +$('sScreen').value, bonusMinutes: +$('sBonus').value, maxBonusPerDay: +$('sMaxBonus').value,
+      quiz: {
+        goal: +$('qGoal').value, math: $('qMath').checked, dictation: $('qDict').checked,
+        ops: [...document.querySelectorAll('.qop:checked')].map((c) => c.value),
+        maxNumber: +$('qMax').value, strictAccents: $('qStrict').checked,
+        words: $('qWords').value.split('\n'),
+      },
+    });
     toast('Ajustes salvos');
     load();
   };

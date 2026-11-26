@@ -25,8 +25,18 @@ ele **libera sozinho**. Você cadastra e acompanha as missões pelo **celular**,
 - Com todas as estrelas, o tablet mostra os **apps que você permitiu**.
 - No painel você pode **🔓 Liberar hoje** ou **🔒 Bloquear hoje** na hora, independente das missões.
   No dia seguinte volta para o modo automático.
+- **Tempo de tela**: ao cumprir as missões o tablet libera por X minutos (padrão 60; 0 = sem limite).
+  Um relógio ⏱ mostra quanto falta. Quando acaba, o tablet volta para a tela de bloqueio.
+- **Jogo para ganhar tempo**: com o tempo esgotado aparece "⏰ Acabou o tempo! 🎮 Jogar e ganhar tempo".
+  Acertando N perguntas (padrão 5) ganha +15 minutos. Você define o máximo de rodadas por dia (padrão 4).
+  - **Matemática**: contas com +, −, ×, ÷ (você escolhe as operações e o maior número), teclado numérico grande.
+  - **Ditado**: o tablet **fala** a palavra (voz do Android em português) e a criança digita num teclado na tela.
+    Você cadastra as palavras; dá para exigir ou não os acentos.
+  - As respostas são conferidas pelo servidor (a resposta das contas não vai para o tablet).
+- **Missão do tipo "🎮 Desafio"**: só fica cumprida quando a criança acerta as perguntas do jogo (não dá para só marcar).
+- No painel: tempo restante, botões **−15 / +15 / +30 min**, e o resumo do jogo de hoje (acertos e erros).
 - Atualiza em tempo real (o tablet recebe as mudanças em segundos).
-- Sem internet: o tablet continua bloqueado; se estava liberado, volta a bloquear quando o dia virar.
+- Sem internet: o tablet continua bloqueado; se estava liberado, volta a bloquear quando o tempo acabar ou o dia virar.
 
 ## 1. Subir o servidor
 
@@ -124,5 +134,7 @@ Autenticação por cabeçalho: `x-device-key` (tablet) ou `x-parent-pin` (pais).
 | POST/PUT/DELETE | `/api/admin/tasks[/:id]` | pais |
 | POST | `/api/admin/tasks/:id/approve` · `/reject` | pais |
 | POST | `/api/admin/override` `{mode: auto\|locked\|unlocked}` | pais |
+| POST | `/api/quiz/start` `{purpose: time\|task, taskId}` · `/api/quiz/answer` · `/api/quiz/quit` | tablet |
+| POST | `/api/admin/add-time` `{minutes}` | pais |
 | POST | `/api/admin/reorder`, `/api/admin/reset-day` | pais |
 | PUT | `/api/admin/settings` | pais |

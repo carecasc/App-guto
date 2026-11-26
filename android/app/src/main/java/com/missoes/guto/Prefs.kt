@@ -38,11 +38,17 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("resetHour", 4)
         set(v) = sp.edit().putInt("resetHour", v).apply()
 
+    /** Fim do tempo de tela, já no relógio do tablet (0 = sem limite). */
+    var freeUntilLocal: Long
+        get() = sp.getLong("freeUntilLocal", 0L)
+        set(v) = sp.edit().putLong("freeUntilLocal", v).apply()
+
     val isConfigured: Boolean
         get() = serverUrl.isNotEmpty() && deviceKey.isNotEmpty() && localPin.isNotEmpty()
 
-    fun saveState(locked: Boolean, day: String?, resetHour: Int?) {
+    fun saveState(locked: Boolean, day: String?, resetHour: Int?, freeUntilLocal: Long = 0L) {
         lastLocked = locked
+        this.freeUntilLocal = freeUntilLocal
         if (!day.isNullOrEmpty()) lastDay = day
         if (resetHour != null && resetHour in 0..23) this.resetHour = resetHour
     }
@@ -53,6 +59,7 @@ class Prefs(ctx: Context) {
      */
     fun offlineLocked(): Boolean {
         if (lastLocked) return true
+        if (freeUntilLocal > 0 && System.currentTimeMillis() >= freeUntilLocal) return true
         return lastDay.isNotEmpty() && lastDay != logicalToday()
     }
 

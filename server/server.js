@@ -27,6 +27,19 @@ const DEFAULT_DB = {
     childName: 'Guto',
     requireApproval: false,
     resetHour: 4, // o "dia" vira às 04:00 (horário local)
+    screenMinutes: 60, // tempo liberado ao cumprir as missões (0 = sem limite)
+    bonusMinutes: 15, // tempo ganho a cada rodada do jogo
+    maxBonusPerDay: 4, // máximo de rodadas de bônus por dia (0 = sem limite)
+    quiz: {
+      goal: 5, // acertos necessários
+      math: true,
+      dictation: true,
+      ops: ['+', '-'],
+      maxNumber: 10,
+      strictAccents: false,
+      words: ['casa', 'bola', 'gato', 'pato', 'sapo', 'mesa', 'lua', 'sol', 'dado', 'vaca', 'fada', 'bolo',
+        'rato', 'pipa', 'uva', 'leite', 'escola', 'cavalo', 'janela', 'sapato', 'macaco', 'banana', 'boneca', 'peixe', 'flor'],
+    },
   },
   tasks: [
     { id: 't1', title: 'Escovar os dentes e lavar o rosto', emoji: '🪥', color: '#dbeafe', days: [0, 1, 2, 3, 4, 5, 6] },
@@ -39,6 +52,10 @@ const DEFAULT_DB = {
   progress: {},
   // override[YYYY-MM-DD] = 'locked' | 'unlocked'  (vale só para aquele dia)
   override: {},
+  // time[YYYY-MM-DD] = { freeUntil: ms, bonusCount }
+  time: {},
+  // quizLog[YYYY-MM-DD] = [{ purpose, correct, wrong, won, at }]
+  quizLog: {},
 };
 
 function loadDb() {
@@ -47,7 +64,11 @@ function loadDb() {
     return {
       ...structuredClone(DEFAULT_DB),
       ...raw,
-      settings: { ...DEFAULT_DB.settings, ...(raw.settings || {}) },
+      settings: {
+        ...DEFAULT_DB.settings,
+        ...(raw.settings || {}),
+        quiz: { ...DEFAULT_DB.settings.quiz, ...((raw.settings || {}).quiz || {}) },
+      },
     };
   } catch (e) {
     if (e.code !== 'ENOENT') console.error('Falha ao ler db.json, usando padrão:', e.message);
@@ -90,36 +111,142 @@ function pruneOld() {
   const keep = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
   for (const k of Object.keys(db.progress)) if (k < keep) delete db.progress[k];
   for (const k of Object.keys(db.override)) if (k < keep) delete db.override[k];
+  for (const k of Object.keys(db.time)) if (k < keep) delete db.time[k];
+  for (const k of Object.keys(db.quizLog)) if (k < keep) delete db.quizLog[k];
+}
+
+function quizEnabled() {
+  const q = db.settings.quiz;
+  return (q.math && q.ops.length > 0) || (q.dictation && q.words.length > 0);
 }
 
 function computeState() {
+  const now = Date.now();
   const day = todayKey();
   const wd = weekday(day);
   const prog = db.progress[day] || {};
+  const st = db.settings;
   const tasks = db.tasks
     .filter((t) => !Array.isArray(t.days) || t.days.includes(wd))
-    .map((t) => ({ id: t.id, title: t.title, emoji: t.emoji, color: t.color, status: prog[t.id] || 'todo' }));
+    .map((t) => ({ id: t.id, title: t.title, emoji: t.emoji, color: t.color, kind: t.kind || 'normal', status: prog[t.id] || 'todo' }));
   const done = tasks.filter((t) => t.status === 'done').length;
   const allDone = done === tasks.length;
   const override = db.override[day] || null;
-  let locked;
-  if (override === 'locked') locked = true;
-  else if (override === 'unlocked') locked = false;
-  else locked = !allDone;
+
+  // locked + motivo: 'parent' (bloqueado pelos pais), 'missions' (faltam missões), 'time' (acabou o tempo)
+  let locked = false;
+  let reason = null;
+  let freeUntil = null;
+  if (override === 'locked') { locked = true; reason = 'parent'; }
+  else if (override === 'unlocked') { locked = false; }
+  else if (!allDone) { locked = true; reason = 'missions'; }
+  else if (st.screenMinutes > 0) {
+    let tm = db.time[day];
+    if (!tm) { // começou agora o tempo de tela de hoje
+      tm = db.time[day] = { freeUntil: now + st.screenMinutes * 60000, bonusCount: 0 };
+      saveDb();
+    }
+    freeUntil = tm.freeUntil;
+    if (now >= freeUntil) { locked = true; reason = 'time'; }
+  }
+  const bonusUsed = (db.time[day] && db.time[day].bonusCount) || 0;
+  const canEarn = reason === 'time' && quizEnabled() && (!st.maxBonusPerDay || bonusUsed < st.maxBonusPerDay);
+  const log = db.quizLog[day] || [];
+
   return {
     day,
-    childName: db.settings.childName,
-    requireApproval: db.settings.requireApproval,
-    resetHour: db.settings.resetHour,
+    childName: st.childName,
+    requireApproval: st.requireApproval,
+    resetHour: st.resetHour,
     tasks,
     done,
     total: tasks.length,
     waiting: tasks.filter((t) => t.status === 'waiting').length,
     override,
     locked,
-    serverTime: new Date().toISOString(),
+    reason,
+    freeUntil,
+    screenMinutes: st.screenMinutes,
+    bonusMinutes: st.bonusMinutes,
+    bonusUsed,
+    maxBonusPerDay: st.maxBonusPerDay,
+    canEarn,
+    quizGoal: st.quiz.goal,
+    quizToday: {
+      rounds: log.length,
+      won: log.filter((l) => l.won).length,
+      correct: log.reduce((a, l) => a + l.correct, 0),
+      wrong: log.reduce((a, l) => a + l.wrong, 0),
+    },
+    serverTime: new Date(now).toISOString(),
   };
 }
+
+// ---------------------------------------------------------------- jogo de perguntas
+
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const sessions = new Map(); // id -> sessão
+
+function normalizeWord(w, strict) {
+  let x = String(w || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!strict) x = x.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return x;
+}
+
+function makeQuestion(sess) {
+  const q = db.settings.quiz;
+  const types = [];
+  if (q.math && q.ops.length) types.push('math');
+  if (q.dictation && q.words.length) types.push('dictation');
+  const type = pick(types);
+  if (type === 'dictation') {
+    let word;
+    for (let i = 0; i < 5; i++) { word = pick(q.words); if (!sess.used.has(word)) break; }
+    sess.used.add(word);
+    return { id: crypto.randomBytes(4).toString('hex'), type, word, answer: word };
+  }
+  const max = Math.max(2, Math.min(1000, q.maxNumber));
+  const op = pick(q.ops);
+  let a, b, ans;
+  if (op === '+') { a = rnd(0, max); b = rnd(0, max); ans = a + b; }
+  else if (op === '-') { a = rnd(0, max); b = rnd(0, a); ans = a - b; }
+  else if (op === '×') { const m = Math.min(max, 10); a = rnd(0, m); b = rnd(1, m); ans = a * b; }
+  else { const m = Math.min(max, 10); b = rnd(1, m); ans = rnd(0, m); a = b * ans; }
+  return { id: crypto.randomBytes(4).toString('hex'), type, text: `${a} ${op} ${b}`, answer: String(ans) };
+}
+
+function publicQuestion(q) {
+  // a palavra do ditado precisa ir para o tablet (para ele falar), a resposta da conta não
+  return q.type === 'dictation' ? { id: q.id, type: q.type, word: q.word } : { id: q.id, type: q.type, text: q.text };
+}
+
+function sessionView(sess) {
+  return { sessionId: sess.id, purpose: sess.purpose, goal: sess.goal, correctCount: sess.correct, wrong: sess.wrong, question: publicQuestion(sess.current) };
+}
+
+function finishSession(sess) {
+  const day = todayKey();
+  if (sess.purpose === 'task') {
+    (db.progress[day] ||= {})[sess.taskId] = 'done';
+  } else {
+    const tm = (db.time[day] ||= { freeUntil: Date.now(), bonusCount: 0 });
+    tm.freeUntil = Math.max(Date.now(), tm.freeUntil) + db.settings.bonusMinutes * 60000;
+    tm.bonusCount += 1;
+  }
+}
+
+function logSession(sess, won) {
+  if (sess.logged) return;
+  sess.logged = true;
+  if (!sess.correct && !sess.wrong) return;
+  (db.quizLog[todayKey()] ||= []).push({ purpose: sess.purpose, correct: sess.correct, wrong: sess.wrong, won, at: new Date().toISOString() });
+}
+
+setInterval(() => {
+  const old = Date.now() - 3600000;
+  for (const [id, sess] of sessions) if (sess.created < old) { logSession(sess, false); sessions.delete(id); saveDb(); }
+}, 600000).unref();
 
 // ---------------------------------------------------------------- tempo real (SSE)
 
@@ -135,10 +262,8 @@ function broadcast(force = false) {
 }
 
 // Detecta virada de dia e mantém conexões vivas.
-setInterval(() => {
-  broadcast();
-  for (const res of clients) res.write(': ping\n\n');
-}, 20000);
+setInterval(() => broadcast(), 5000); // detecta virada do dia e fim do tempo
+setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000);
 
 // ---------------------------------------------------------------- autenticação
 
@@ -228,6 +353,7 @@ function cleanTask(input, existing = {}) {
   const t = { ...existing };
   if (input.title !== undefined) t.title = String(input.title).trim().slice(0, 80);
   if (input.emoji !== undefined) t.emoji = String(input.emoji).trim().slice(0, 16) || '⭐';
+  if (input.kind !== undefined) t.kind = input.kind === 'quiz' ? 'quiz' : 'normal';
   if (input.color !== undefined) t.color = /^#[0-9a-fA-F]{6}$/.test(input.color) ? input.color : '#e0f2fe';
   if (input.days !== undefined) {
     t.days = Array.isArray(input.days)
@@ -238,6 +364,7 @@ function cleanTask(input, existing = {}) {
   t.emoji ||= '⭐';
   t.color ||= '#e0f2fe';
   t.days ||= [0, 1, 2, 3, 4, 5, 6];
+  t.kind ||= 'normal';
   return t;
 }
 
@@ -277,6 +404,7 @@ async function handleApi(req, res, url) {
     const state = computeState();
     const task = state.tasks.find((t) => t.id === mm[1]);
     if (!task) return send(res, 404, { error: 'Missão não encontrada' });
+    if (task.kind === 'quiz' && !parent) return send(res, 403, { error: 'Essa missão se cumpre jogando!' });
     if (task.status === 'todo') {
       const prog = (db.progress[state.day] ||= {});
       prog[task.id] = db.settings.requireApproval && !parent ? 'waiting' : 'done';
@@ -297,6 +425,59 @@ async function handleApi(req, res, url) {
       broadcast(true);
     }
     return send(res, 200, computeState());
+  }
+
+  if (m === 'POST' && p === '/api/quiz/start') {
+    const body = await readBody(req);
+    const state = computeState();
+    if (!quizEnabled()) return send(res, 400, { error: 'O jogo está desligado' });
+    let purpose;
+    let taskId = null;
+    if (body.purpose === 'task') {
+      const task = state.tasks.find((t) => t.id === body.taskId && t.kind === 'quiz');
+      if (!task) return send(res, 404, { error: 'Desafio não encontrado' });
+      if (task.status === 'done') return send(res, 409, { error: 'Esse desafio já foi cumprido hoje' });
+      purpose = 'task';
+      taskId = task.id;
+    } else {
+      if (!state.canEarn) return send(res, 409, { error: 'Agora não dá para ganhar mais tempo' });
+      purpose = 'time';
+    }
+    const sess = { id: crypto.randomBytes(8).toString('hex'), purpose, taskId, goal: db.settings.quiz.goal, correct: 0, wrong: 0, used: new Set(), created: Date.now() };
+    sess.current = makeQuestion(sess);
+    sessions.set(sess.id, sess);
+    return send(res, 200, sessionView(sess));
+  }
+
+  if (m === 'POST' && p === '/api/quiz/answer') {
+    const body = await readBody(req);
+    const sess = sessions.get(String(body.sessionId || ''));
+    if (!sess) return send(res, 404, { error: 'Jogo expirado, comece de novo' });
+    const q = sess.current;
+    const strict = db.settings.quiz.strictAccents;
+    const ok = q.type === 'math'
+      ? String(parseInt(String(body.answer).trim(), 10)) === q.answer
+      : normalizeWord(body.answer, strict) === normalizeWord(q.answer, strict);
+    if (ok) sess.correct += 1; else sess.wrong += 1;
+    const finished = sess.correct >= sess.goal;
+    const result = { correct: ok, expected: q.type === 'math' ? `${q.text} = ${q.answer}` : q.answer, finished };
+    if (finished) {
+      finishSession(sess);
+      logSession(sess, true);
+      sessions.delete(sess.id);
+      saveDb();
+      broadcast(true);
+      return send(res, 200, { ...result, goal: sess.goal, correctCount: sess.correct, wrong: sess.wrong, purpose: sess.purpose, bonusMinutes: db.settings.bonusMinutes, state: computeState() });
+    }
+    sess.current = makeQuestion(sess);
+    return send(res, 200, { ...result, ...sessionView(sess) });
+  }
+
+  if (m === 'POST' && p === '/api/quiz/quit') {
+    const body = await readBody(req);
+    const sess = sessions.get(String(body.sessionId || ''));
+    if (sess) { logSession(sess, false); sessions.delete(sess.id); saveDb(); }
+    return send(res, 200, { ok: true });
   }
 
   // ----- somente pais
@@ -367,8 +548,21 @@ async function handleApi(req, res, url) {
     return send(res, 200, computeState());
   }
 
+  if (m === 'POST' && p === '/api/admin/add-time') {
+    const { minutes } = await readBody(req);
+    const min = Math.max(-600, Math.min(600, parseInt(minutes, 10) || 0));
+    const day = todayKey();
+    const tm = (db.time[day] ||= { freeUntil: Date.now(), bonusCount: 0 });
+    tm.freeUntil = Math.max(Date.now(), tm.freeUntil) + min * 60000;
+    if (min < 0 && tm.freeUntil < Date.now()) tm.freeUntil = Date.now();
+    saveDb();
+    broadcast(true);
+    return send(res, 200, computeState());
+  }
+
   if (m === 'POST' && p === '/api/admin/reset-day') {
     delete db.progress[todayKey()];
+    delete db.time[todayKey()];
     saveDb();
     broadcast(true);
     return send(res, 200, computeState());
@@ -382,6 +576,23 @@ async function handleApi(req, res, url) {
     if (body.resetHour !== undefined) {
       const h = Number(body.resetHour);
       if (Number.isInteger(h) && h >= 0 && h <= 23) s.resetHour = h;
+    }
+    const int = (v, min, max) => { const n = parseInt(v, 10); return Number.isInteger(n) ? Math.max(min, Math.min(max, n)) : undefined; };
+    for (const [k, min, max] of [['screenMinutes', 0, 1440], ['bonusMinutes', 1, 240], ['maxBonusPerDay', 0, 50]]) {
+      if (body[k] !== undefined && int(body[k], min, max) !== undefined) s[k] = int(body[k], min, max);
+    }
+    if (body.quiz && typeof body.quiz === 'object') {
+      const q = s.quiz;
+      const b = body.quiz;
+      if (b.goal !== undefined && int(b.goal, 1, 50) !== undefined) q.goal = int(b.goal, 1, 50);
+      if (b.maxNumber !== undefined && int(b.maxNumber, 2, 1000) !== undefined) q.maxNumber = int(b.maxNumber, 2, 1000);
+      if (b.math !== undefined) q.math = !!b.math;
+      if (b.dictation !== undefined) q.dictation = !!b.dictation;
+      if (b.strictAccents !== undefined) q.strictAccents = !!b.strictAccents;
+      if (Array.isArray(b.ops)) q.ops = ['+', '-', '×', '÷'].filter((o) => b.ops.includes(o));
+      if (Array.isArray(b.words)) {
+        q.words = [...new Set(b.words.map((w) => String(w).trim().toLowerCase().slice(0, 40)).filter(Boolean))].slice(0, 500);
+      }
     }
     saveDb();
     broadcast(true);

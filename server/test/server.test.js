@@ -81,3 +81,57 @@ test('override manual e CRUD', async () => {
   assert.equal(s.locked, false);
   assert.ok(fs.existsSync(path.join(dir, 'db.json')));
 });
+
+function solve(q) {
+  if (q.type === 'dictation') return q.word;
+  const [a, op, b] = q.text.split(' ');
+  return String({ '+': +a + +b, '-': a - b, '×': a * b, '÷': a / b }[op]);
+}
+
+test('tempo de tela: libera por X minutos e depois bloqueia por tempo', async () => {
+  await par('/api/admin/override', 'POST', { mode: 'auto' });
+  await par('/api/admin/settings', 'PUT', { requireApproval: false, screenMinutes: 30, bonusMinutes: 15 });
+  await par('/api/admin/reset-day', 'POST');
+  let s = await (await dev('/api/state')).json();
+  for (const t of s.tasks) s = await (await dev(`/api/tasks/${t.id}/done`, 'POST')).json();
+  assert.equal(s.locked, false);
+  assert.ok(s.freeUntil > Date.now() + 29 * 60000);
+  // pais tiram o tempo todo -> bloqueia por tempo
+  s = await (await par('/api/admin/add-time', 'POST', { minutes: -600 })).json();
+  assert.equal(s.locked, true);
+  assert.equal(s.reason, 'time');
+  assert.equal(s.canEarn, true);
+});
+
+test('jogo: acertar a meta libera mais tempo', async () => {
+  await par('/api/admin/settings', 'PUT', { quiz: { goal: 3, math: true, dictation: true, ops: ['+', '-', '×', '÷'] } });
+  let r = await (await fetch(BASE + '/api/quiz/start', { method: 'POST', headers: { 'x-device-key': KEY }, body: JSON.stringify({ purpose: 'time' }) })).json();
+  assert.ok(r.sessionId);
+  assert.equal(r.question.answer, undefined); // resposta não vai para o tablet
+  // um erro de propósito
+  r = await (await fetch(BASE + '/api/quiz/answer', { method: 'POST', headers: { 'x-device-key': KEY }, body: JSON.stringify({ sessionId: r.sessionId, answer: 'xyz' }) })).json();
+  assert.equal(r.correct, false);
+  for (let i = 0; i < 3; i++) {
+    r = await (await fetch(BASE + '/api/quiz/answer', { method: 'POST', headers: { 'x-device-key': KEY }, body: JSON.stringify({ sessionId: r.sessionId, answer: solve(r.question) }) })).json();
+    assert.equal(r.correct, true);
+  }
+  assert.equal(r.finished, true);
+  assert.equal(r.state.locked, false);
+  assert.ok(r.state.freeUntil > Date.now() + 14 * 60000);
+  assert.equal(r.state.quizToday.won, 1);
+  assert.equal(r.state.quizToday.wrong, 1);
+});
+
+test('missão do tipo desafio só se cumpre jogando', async () => {
+  await par('/api/admin/settings', 'PUT', { quiz: { goal: 1, math: false, dictation: true, words: ['Pão'] } });
+  const t = await (await par('/api/admin/tasks', 'POST', { title: 'Desafio', emoji: '🎮', kind: 'quiz' })).json();
+  assert.equal(t.kind, 'quiz');
+  assert.equal((await dev(`/api/tasks/${t.id}/done`, 'POST')).status, 403);
+  let r = await (await fetch(BASE + '/api/quiz/start', { method: 'POST', headers: { 'x-device-key': KEY }, body: JSON.stringify({ purpose: 'task', taskId: t.id }) })).json();
+  assert.equal(r.question.word, 'pão');
+  // sem acento também vale (strictAccents = false)
+  r = await (await fetch(BASE + '/api/quiz/answer', { method: 'POST', headers: { 'x-device-key': KEY }, body: JSON.stringify({ sessionId: r.sessionId, answer: ' PAO ' }) })).json();
+  assert.equal(r.finished, true);
+  assert.equal(r.state.tasks.find((x) => x.id === t.id).status, 'done');
+  await par(`/api/admin/tasks/${t.id}`, 'DELETE');
+});
